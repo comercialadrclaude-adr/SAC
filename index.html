@@ -9,6 +9,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="icone-dre-180.png?v=1">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="lib/jszip.min.js"></script>
+<script src="pasta-do-painel.js?v=v44"></script>
 <style>
 :root { --navy:#102840; --blue:#176b9c; --cyan:#16a5b8; --ink:#1f2d3d; --muted:#64748b; --line:#dbe4ec; --bg:#f3f6f9;
         --marinho:#1A2740; --azul:#394D73; --azul-claro:#49668C; --tint:#e7f0f6; --zebra:#f7fafc;
@@ -199,7 +200,7 @@ td.drill:focus-visible, .kpi.drill:focus-visible { outline:2px solid var(--azul-
 <header class="top">
   <div class="top-linha">
     <div>
-      <div class="eyebrow">Águas do Rio • Relatório Executivo <span class="versao" id="versao">v43</span></div>
+      <div class="eyebrow">Águas do Rio • Relatório Executivo <span class="versao" id="versao">v44</span></div>
       <h1>SAC: implantações de ligações</h1>
     </div>
     <div class="filtros">
@@ -208,15 +209,12 @@ td.drill:focus-visible, .kpi.drill:focus-visible { outline:2px solid var(--azul-
       <div class="fsel"><span id="fCid-rot">Cidade</span><select id="fCid" multiple hidden aria-hidden="true"></select></div>
     </div>
     <div class="ferramentas">
-      <button type="button" class="btn-top" id="btnPasta">📁 Conectar pasta</button>
-      <button type="button" class="btn-top" id="btnPastaArr" title="Pasta com os CSV/TXT de arrecadação do sistema comercial (Nº Ligação, Data Crédito, Val. Autenticado)">📁 Pasta da arrecadação</button>
-      <button type="button" class="btn-top" id="btnReload" hidden>↻ Atualizar</button>
+      <button type="button" class="btn-top" id="btnReload" data-pasta-atualizar hidden>↻ Atualizar</button>
     </div>
   </div>
-  <div class="fonte-status" id="status" aria-live="polite">Nenhuma pasta conectada. Escolha a pasta com os arquivos (.xlsx ou .csv) de implantações, faturamento e arrecadação.</div>
+  <div class="fonte-status" id="status" aria-live="polite">Lê a pasta conectada na Central de links: arquivos .xlsx ou .csv de implantações, faturamento e arrecadação.</div>
   <div class="barra parada" id="barra"><div class="barra-fill" id="barraFill"></div></div>
 </header>
-<input type="file" id="fileFallback" webkitdirectory multiple style="display:none">
 <input type="file" id="fileArquivos" accept=".xlsx,.xlsm,.csv" multiple style="display:none">
 <nav class="nav" aria-label="Páginas do painel">
   <button class="tab active" data-view="resumo" type="button">Resumo</button>
@@ -233,7 +231,7 @@ td.drill:focus-visible, .kpi.drill:focus-visible { outline:2px solid var(--azul-
       <p class="nota-secao">Matrículas implantadas cruzadas com o faturamento (Ligações de Água) e a arrecadação. Os filtros do cabeçalho valem para todas as telas.</p>
       <div class="kpis" id="kpis"></div>
     </div>
-    <div class="card" id="vazio"><h2>Resumo</h2><p class="nota-secao">Conecte a pasta para ver a análise.</p></div>
+    <div class="card" id="vazio"><h2>Resumo</h2><p class="nota-secao">Carregue a pasta da Central de links para ver a análise.</p></div>
     <div class="card oculto" id="boxMes"><h2>Resumo por mês de implantação</h2><div class="tabela-wrap"><table id="tabMes"></table></div></div>
     <div class="card oculto" id="boxIndA">
       <h2>Indireta de água das ligações implantadas, por mês de implantação</h2>
@@ -272,7 +270,7 @@ td.drill:focus-visible, .kpi.drill:focus-visible { outline:2px solid var(--azul-
         <li>Visão auditoria corrigida: visão auditoria hoje mais o ajuste do SAC. O Mês do cabeçalho filtra o mês do faturamento, Superintendência e Cidade filtram pela cidade da linha de faturamento, e DSC_CLASSE filtra a classe; o ajuste usa os mesmos filtros do geral, então a visão corrigida nunca passa do faturamento geral.</li>
       </ul>
     </div>
-    <div class="card" id="vazio3"><h2>Faturamento</h2><p class="nota-secao">Conecte a pasta para ver o resumo.</p></div>
+    <div class="card" id="vazio3"><h2>Faturamento</h2><p class="nota-secao">Carregue a pasta da Central de links para ver o resumo.</p></div>
   </section>
   <section class="view" id="view-lista">
     <div class="card alerta oculto" id="boxLista">
@@ -282,7 +280,7 @@ td.drill:focus-visible, .kpi.drill:focus-visible { outline:2px solid var(--azul-
       <button type="button" class="btn-just mais oculto" id="btnMais"></button>
       <p class="nota-secao" id="notaLista" style="margin-top:8px"></p>
     </div>
-    <div class="card" id="vazio2"><h2>Fora do SAC</h2><p class="nota-secao">Conecte a pasta para ver a lista.</p></div>
+    <div class="card" id="vazio2"><h2>Fora do SAC</h2><p class="nota-secao">Carregue a pasta da Central de links para ver a lista.</p></div>
   </section>
   <section class="view" id="view-exec">
     <div class="card oculto" id="boxExec">
@@ -292,7 +290,7 @@ td.drill:focus-visible, .kpi.drill:focus-visible { outline:2px solid var(--azul-
       <p class="nota-secao" style="margin-top:8px">O faturamento é sempre do mês seguinte ao da implantação e vem só das ligações implantadas no mês escolhido, não da base inteira. Os filtros de Superintendência e Cidade do cabeçalho valem para essas ligações.</p>
       <div id="execTexto" class="exec-texto"></div>
     </div>
-    <div class="card" id="vazio4"><h2>Resumo executivo</h2><p class="nota-secao">Conecte a pasta para gerar o resumo.</p></div>
+    <div class="card" id="vazio4"><h2>Resumo executivo</h2><p class="nota-secao">Carregue a pasta da Central de links para gerar o resumo.</p></div>
   </section>
   <section class="view" id="view-funil">
     <div class="card oculto" id="boxFunil">
@@ -304,7 +302,7 @@ td.drill:focus-visible, .kpi.drill:focus-visible { outline:2px solid var(--azul-
       <p class="funil-rodape" id="funilRodape"></p>
       <p class="nota-secao" id="funilNota"></p>
     </div>
-    <div class="card" id="vazio5"><h2>Funil da ligação</h2><p class="nota-secao">Conecte a pasta para ver o funil.</p></div>
+    <div class="card" id="vazio5"><h2>Funil da ligação</h2><p class="nota-secao">Carregue a pasta da Central de links para ver o funil.</p></div>
   </section>
   <section class="view" id="view-dados">
     <div class="card oculto" id="boxBaixar">
@@ -359,7 +357,7 @@ td.drill:focus-visible, .kpi.drill:focus-visible { outline:2px solid var(--azul-
 <script>
 'use strict';
 // Versão do SAC: aumentar a cada alteração publicada (v6, v7…)
-const VERSAO_SAC = 'v43';
+const VERSAO_SAC = 'v44';
 document.getElementById('versao').textContent = VERSAO_SAC;
 document.title = 'Águas do Rio | SAC ' + VERSAO_SAC;
 
@@ -660,6 +658,7 @@ async function processar(files) {
     } catch (e) { ESTADO.val.push({ arquivo: l.f.name, aba: l.aba.nome, tipo: l.d.tipo, linhas: 0, status: 'erro', obs: 'Falha na leitura: ' + e.message }); }
   }
   for (const k of ['impl', 'fat', 'arr']) if (!ESTADO.val.some(v => (v.tipo === k || (k === 'arr' && v.tipo === 'arrf')) && v.status !== 'erro')) ESTADO.avisos.push('Falta a planilha de ' + TIPOS[k].nome.toLowerCase() + ' na pasta.');
+  PastaDoPainel.mostraData('sac', $('h1'), files.filter(f => ESTADO.val.some(v => v.arquivo === f.name && v.tipo && v.status !== 'erro')));
   supDaCidade.mapa = null; AJMAT = null; cruzar(); renderValidacao(); renderDiag(); renderDesc(); renderAnalise(); renderFat(); setProg(null);
   setStatus('Pasta lida: ' + files.length + ' arquivo(s) · ' + fInt(ESTADO.impl.size) + ' matrículas implantadas · atualizado em ' + new Date().toLocaleString('pt-BR'));
   const erros = ESTADO.val.filter(v => v.status === 'erro').length + ESTADO.avisos.length;
@@ -1577,7 +1576,7 @@ $('#btnCsv').onclick = () => {
 };
 
 /* =====================================================================
-   CONEXÃO COM A PASTA (mesmo método do DRE)
+   PASTA CONECTADA NA CENTRAL DE LINKS
    ===================================================================== */
 const idb = {
   open() { return new Promise((res, rej) => { const r = indexedDB.open('sacu', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
@@ -1604,40 +1603,25 @@ async function coletarArr(handle, depth = 0, vistos = new Set()) {
   return out;
 }
 let arrHandle = null;
-async function permitir(h) { return (await h.queryPermission({ mode: 'read' })) === 'granted' || (await h.requestPermission({ mode: 'read' })) === 'granted'; }
 async function lerTudo() {
   const a = dirHandle ? await coletar(dirHandle) : [];
-  const b = arrHandle ? await coletarArr(arrHandle) : [];
+  const b = arrHandle && arrHandle !== dirHandle ? await coletarArr(arrHandle) : [];
   return a.concat(b);
 }
-function marcarArr() { const b = $('#btnPastaArr'); b.textContent = arrHandle ? '📁 Arrecadação: ' + arrHandle.name : '📁 Pasta da arrecadação'; }
-async function escolherPasta() {
-  if (window.showDirectoryPicker) {
-    try { dirHandle = await window.showDirectoryPicker({ mode: 'read' }); await idb.set('dir', dirHandle); $('#btnReload').hidden = false; if (arrHandle && !(await permitir(arrHandle))) arrHandle = null; await processar(await lerTudo()); }
-    catch (e) { if (e.name !== 'AbortError') setStatus('Erro ao abrir a pasta: ' + e.message, true); }
-  } else $('#fileFallback').click();
-}
-async function atualizar() {
-  if (!dirHandle) return escolherPasta();
-  try {
-    if (!(await permitir(dirHandle))) return setStatus('Permissão de leitura negada.', true);
-    if (arrHandle && !(await permitir(arrHandle))) { arrHandle = null; marcarArr(); }
+/* a pasta vem da Central de links (pasta-do-painel.js): a subpasta do SAC e, na mesma pasta-raiz, a da arrecadação */
+const faixaPasta = PastaDoPainel.faixa(document.querySelector('main'));
+const pastaCentral = PastaDoPainel.liga({
+  painel: 'sac', reserva: () => idb.get('dir'), estado: faixaPasta.estado,
+  ler: async ({ pasta, raiz, caminho }) => {
+    dirHandle = pasta; arrHandle = null; $('#btnReload').hidden = false;
+    if (caminho) { const ar = await PastaDoPainel.acha(raiz, 'arrecadacao'); arrHandle = ar ? ar.pasta : null; }   // lendo a raiz toda, a arrecadação já vem junto
+    else { const h = await idb.get('dirArr'); if (h && await PastaDoPainel.permitida(h, false)) arrHandle = h; }
     await processar(await lerTudo());
-  } catch (e) { setStatus('Erro ao atualizar: ' + e.message, true); }
-}
-$('#btnPasta').onclick = escolherPasta;
-$('#btnPastaArr').onclick = async () => {
-  if (!window.showDirectoryPicker) return setStatus('Este navegador não permite escolher a pasta da arrecadação. Use o Chrome ou o Edge.', true);
-  try {
-    arrHandle = await window.showDirectoryPicker({ mode: 'read', id: 'sac-arrecadacao' }); await idb.set('dirArr', arrHandle); marcarArr();
-    if (dirHandle && !(await permitir(dirHandle))) return setStatus('Pasta da arrecadação conectada. Clique em <b>Atualizar</b> para ler as duas pastas.');
-    if (dirHandle) await processar(await lerTudo());
-    else setStatus('Pasta da arrecadação conectada. Agora conecte a pasta com implantações e faturamento.');
-  } catch (e) { if (e.name !== 'AbortError') setStatus('Erro ao abrir a pasta da arrecadação: ' + e.message, true); }
-};
-$('#btnReload').onclick = atualizar;
+  }
+});
+$('#btnReload').onclick = () => pastaCentral.carregar();
+faixaPasta.botao.onclick = () => pastaCentral.carregar();
 const soXlsx = e => Array.from(e.target.files).filter(f => /\.(xlsx|xlsm|csv|xls|xlsb)$/i.test(f.name) && !f.name.startsWith('~$'));
-$('#fileFallback').onchange = async e => { await processar(soXlsx(e)); e.target.value = ''; };
 $('#fileArquivos').onchange = async e => { await processar(soXlsx(e)); e.target.value = ''; };
 
 document.querySelector('.nav').addEventListener('click', e => {
@@ -1653,17 +1637,7 @@ document.querySelectorAll('.tabela-wrap').forEach(wrap => {
 });
 
 botoesDownload();
-(async function init() {
-  if (!window.showDirectoryPicker) return;
-  const ha = await idb.get('dirArr'); if (ha) { arrHandle = ha; marcarArr(); }
-  const h = await idb.get('dir');
-  if (!h) return;
-  dirHandle = h; $('#btnReload').hidden = false;
-  try {
-    if ((await h.queryPermission({ mode: 'read' })) === 'granted' && (!ha || (await ha.queryPermission({ mode: 'read' })) === 'granted')) await processar(await lerTudo());
-    else setStatus('Pasta anterior encontrada. Clique em <b>Atualizar</b> para reconectar.');
-  } catch (e) {}
-})();
+pastaCentral.iniciar();
 </script>
 </body>
 </html>
