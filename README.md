@@ -16,3 +16,10 @@ O painel não tem botão de conectar pasta. A pasta é conectada uma vez, na [Ce
 - **Permissão:** com "Permitir em todas as visitas" a pasta abre sozinha. Sem isso, aparece o botão "Carregar a pasta", e o primeiro clique em qualquer lugar também carrega.
 - **Data embaixo do nome:** a data de modificação do arquivo mais recente entre os carregados.
 - **Código:** `pasta-do-painel.js`, igual em todos os repositórios de painéis. Ao mudar, copie para os outros.
+
+## Leitura rápida
+
+- `leitor-planilha.js` (o mesmo arquivo no DRE e no SAC) abre cada planilha uma vez, descompacta em blocos e converte só as colunas usadas.
+- O que já foi lido fica no navegador (IndexedDB `sac_leituras`), com a chave nome + tamanho + data + `VERSAO_SAC`. Arquivo que não mudou não é lido de novo.
+- Mudou uma regra ou uma coluna lida? Aumente `VERSAO_SAC`: todos os arquivos são relidos uma vez.
+- Nada sai do computador, e o navegador apaga as leituras de arquivos que não estão mais na pasta.

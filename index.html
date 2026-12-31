@@ -9,7 +9,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="icone-dre-180.png?v=1">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="lib/jszip.min.js"></script>
-<script src="pasta-do-painel.js?v=v44"></script>
+<script src="pasta-do-painel.js?v=v45"></script>
+<script src="leitor-planilha.js?v=v45"></script>
 <style>
 :root { --navy:#102840; --blue:#176b9c; --cyan:#16a5b8; --ink:#1f2d3d; --muted:#64748b; --line:#dbe4ec; --bg:#f3f6f9;
         --marinho:#1A2740; --azul:#394D73; --azul-claro:#49668C; --tint:#e7f0f6; --zebra:#f7fafc;
@@ -200,7 +201,7 @@ td.drill:focus-visible, .kpi.drill:focus-visible { outline:2px solid var(--azul-
 <header class="top">
   <div class="top-linha">
     <div>
-      <div class="eyebrow">Águas do Rio • Relatório Executivo <span class="versao" id="versao">v44</span></div>
+      <div class="eyebrow">Águas do Rio • Relatório Executivo <span class="versao" id="versao">v45</span></div>
       <h1>SAC: implantações de ligações</h1>
     </div>
     <div class="filtros">
@@ -357,7 +358,7 @@ td.drill:focus-visible, .kpi.drill:focus-visible { outline:2px solid var(--azul-
 <script>
 'use strict';
 // Versão do SAC: aumentar a cada alteração publicada (v6, v7…)
-const VERSAO_SAC = 'v44';
+const VERSAO_SAC = 'v45';
 document.getElementById('versao').textContent = VERSAO_SAC;
 document.title = 'Águas do Rio | SAC ' + VERSAO_SAC;
 
@@ -400,25 +401,30 @@ const TIPOS = {
 };
 
 /* =====================================================================
-   LEITOR DE XLSX (em blocos, usa JSZip) — mesmo método do DRE
+   LEITURA DOS ARQUIVOS — o .xlsx em leitor-planilha.js, o CSV aqui
    ===================================================================== */
-function decodeEnt(s) {
-  return s.indexOf('&') < 0 ? s : s.replace(/&(#x?[0-9a-fA-F]+|amp|lt|gt|quot|apos);/g, (m, e) => {
-    if (e === 'amp') return '&'; if (e === 'lt') return '<'; if (e === 'gt') return '>';
-    if (e === 'quot') return '"'; if (e === 'apos') return "'";
-    return String.fromCodePoint(e[1] === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10));
-  });
-}
-function colIdx(letters) { let n = 0; for (let i = 0; i < letters.length; i++) n = n * 26 + letters.charCodeAt(i) - 64; return n - 1; }
-
 /* CSV: leitura em blocos, detecta separador (; , tab) e codificação (UTF-8 ou Windows-1252) */
 async function lerCsv(file, onRow) {
   const reader = file.stream().getReader();
-  let dec = null, delim = null, inQ = false, pq = false, field = '', row = [], count = 0, stopped = false;
-  const fim = () => {
-    row.push(field); field = ''; const r = row; row = [];
-    if (r.length === 1 && r[0] === '') return true;
-    count++; if (onRow(r, count) === false) { stopped = true; return false; } return true;
+  let dec = null, delim = null, cd = 0, inQ = false, pq = false, field = '', row = [], count = 0, stopped = false, resto = '';
+  const linha = r => {
+    if (r.length === 1 && r[0] === '') return;
+    count++; if (onRow(r, count) === false) stopped = true;
+  };
+  /* linha com aspas: caractere a caractere só onde muda alguma coisa; devolve onde a linha acabou, ou o fim do texto se ela continua */
+  const comAspas = (txt, i) => {
+    const n = txt.length;
+    while (i < n) {
+      if (pq) { pq = false; if (txt.charCodeAt(i) === 34) { field += '"'; i++; continue; } inQ = false; }
+      if (inQ) { const q = txt.indexOf('"', i); if (q < 0) { field += i ? txt.slice(i) : txt; return n; } field += txt.slice(i, q); pq = true; i = q + 1; continue; }
+      const c = txt.charCodeAt(i);
+      if (c === 34 && field === '') { inQ = true; i++; }
+      else if (c === cd) { row.push(field); field = ''; i++; }
+      else if (c === 10) { row.push(field); field = ''; const r = row; row = []; linha(r); return i + 1; }
+      else if (c === 13) i++;
+      else { let j = i + 1; for (; j < n; j++) { const k = txt.charCodeAt(j); if (k === cd || k === 10 || k === 13) break; } field += txt.slice(i, j); i = j; }
+    }
+    return n;
   };
   while (!stopped) {
     const { done, value } = await reader.read();
@@ -434,18 +440,22 @@ async function lerCsv(file, onRow) {
     if (delim === null && txt) {
       txt = txt.replace(/^\ufeff/, '');
       const l1 = txt.split('\n')[0]; const c = d => l1.split(d).length;
-      delim = c(';') >= c('\t') && c(';') >= c(',') ? ';' : (c('\t') >= c(',') ? '\t' : ',');
+      delim = c(';') >= c('\t') && c(';') >= c(',') ? ';' : (c('\t') >= c(',') ? '\t' : ','); cd = delim.charCodeAt(0);
     }
-    for (let i = 0; i < txt.length && !stopped; i++) {
-      const c = txt[i];
-      if (pq) { pq = false; if (c === '"') { field += '"'; continue; } inQ = false; }
-      if (inQ) { if (c === '"') pq = true; else field += c; continue; }
-      if (c === '"' && field === '') inQ = true;
-      else if (c === delim) { row.push(field); field = ''; }
-      else if (c === '\n') { if (!fim()) break; }
-      else if (c !== '\r') field += c;
+    if (resto) { txt = resto + txt; resto = ''; }
+    let i = 0, q = txt.indexOf('"');
+    while (i < txt.length && !stopped) {
+      if (inQ || pq || field !== '' || row.length) { i = comAspas(txt, i); if (q >= 0 && q < i) q = txt.indexOf('"', i); continue; }
+      const f = txt.indexOf('\n', i);
+      if (q >= 0 && (f < 0 || q < f)) { i = comAspas(txt, i); if (q < i) q = txt.indexOf('"', i); continue; }
+      if (f < 0) { resto = txt.slice(i); break; }
+      let l = txt.slice(i, f); if (l.indexOf('\r') >= 0) l = l.replace(/\r/g, ''); i = f + 1; linha(l.split(delim));
     }
-    if (done) { if (!stopped && (field !== '' || row.length)) fim(); break; }
+    if (done) {
+      if (!stopped && resto) linha(resto.replace(/\r/g, '').split(delim));
+      else if (!stopped && (field !== '' || row.length)) { row.push(field); linha(row); }
+      break;
+    }
   }
   if (stopped) { try { await reader.cancel(); } catch (e) {} }
   return count;
@@ -453,86 +463,23 @@ async function lerCsv(file, onRow) {
 
 async function abrirXlsx(file) {
   if (/\.(csv|txt)$/i.test(file.name)) return { csv: true, file, abas: [{ nome: 'CSV', path: 'csv' }] };
-  const zip = await JSZip.loadAsync(file);
-  const shared = [], sst = zip.file('xl/sharedStrings.xml');
-  if (sst) {
-    const x = await sst.async('string'), re = /<si>([\s\S]*?)<\/si>|<si\/>/g; let m;
-    while ((m = re.exec(x))) {
-      let t = '';
-      if (m[1]) { const body = m[1].replace(/<rPh[\s\S]*?<\/rPh>/g, ''), tr = /<t[^>]*>([\s\S]*?)<\/t>/g; let k; while ((k = tr.exec(body))) t += k[1]; }
-      shared.push(decodeEnt(t));
-    }
-  }
-  const fallback = () => Object.keys(zip.files).filter(n => /^xl\/worksheets\/[^/]+\.xml$/.test(n)).sort().map(p => ({ nome: p.replace(/^.*\/|\.xml$/g, ''), path: p }));
-  let abas = [];
-  const wb = zip.file('xl/workbook.xml'), rl = zip.file('xl/_rels/workbook.xml.rels');
-  if (wb && rl) {
-    const rels = {}, rx = await rl.async('string'); let m;
-    const reR = /<Relationship\b[^>]*>/g; while ((m = reR.exec(rx))) { const id = /Id="([^"]+)"/.exec(m[0]), t = /Target="([^"]+)"/.exec(m[0]); if (id && t) rels[id[1]] = t[1]; }
-    const wx = await wb.async('string'), reS = /<sheet\b[^>]*>/g;
-    while ((m = reS.exec(wx))) {
-      const nm = /name="([^"]*)"/.exec(m[0]), id = /r:id="([^"]+)"/.exec(m[0]); if (!nm || !id || !rels[id[1]]) continue;
-      let t = rels[id[1]].replace(/^\//, ''); if (!t.startsWith('xl/')) t = 'xl/' + t;
-      if (zip.file(t)) abas.push({ nome: decodeEnt(nm[1]), path: t });
-    }
-  }
-  if (!abas.length) abas = fallback();
-  return { zip, shared, abas };
+  return LeitorPlanilha.abre(file);
 }
+/* Lê uma aba linha a linha. onRow(linha, nº, ctl) devolve false para parar. */
+const lerAba = (x, path, onRow) => x.csv ? lerCsv(x.file, (r, n) => onRow(r, n, null)) : LeitorPlanilha.linhas(x, path, onRow);
 
-/* Lê uma aba linha a linha. onRow(linha, nº) devolve false para parar. */
-async function lerAba(x, path, onRow) {
-  if (x.csv) return lerCsv(x.file, onRow);
-  const cellRe = /<c r="([A-Z]+)\d+"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
-  let count = 0, stopped = false;
-  const parseRow = body => {
-    if (body.indexOf('<v>') < 0 && body.indexOf('<is>') < 0) return true;
-    const row = []; cellRe.lastIndex = 0; let m;
-    while ((m = cellRe.exec(body))) {
-      const inner = m[3]; if (!inner) continue;
-      let v = null; const tm = /t="(\w+)"/.exec(m[2]); const t = tm ? tm[1] : 'n';
-      if (t === 'inlineStr') { const im = /<t[^>]*>([\s\S]*?)<\/t>/.exec(inner); v = im ? decodeEnt(im[1]) : null; }
-      else { const vm = /<v>([\s\S]*?)<\/v>/.exec(inner); if (!vm) continue; const raw = vm[1];
-        if (t === 's') v = x.shared[+raw]; else if (t === 'str' || t === 'e') v = decodeEnt(raw);
-        else if (t === 'b') v = raw === '1'; else { v = Number(raw); if (Number.isNaN(v)) v = raw; } }
-      row[colIdx(m[1])] = v;
-    }
-    count++;
-    if (onRow(row, count) === false) { stopped = true; return false; }
-    return true;
-  };
-  const drain = buf => {
-    let pos = 0;
-    while (!stopped) {
-      const a = buf.indexOf('<row ', pos); if (a < 0) { pos = Math.max(pos, buf.length - 5); break; }
-      const b = buf.indexOf('>', a); if (b < 0) { pos = a; break; }
-      if (buf.charCodeAt(b - 1) === 47) { pos = b + 1; continue; }
-      const c = buf.indexOf('</row>', b); if (c < 0) { pos = a; break; }
-      pos = c + 6;
-      if (parseRow(buf.substring(b + 1, c)) === false) break;
-    }
-    return buf.slice(pos);
-  };
-  await new Promise((resolve, reject) => {
-    const dec = new TextDecoder('utf-8'), parts = []; let size = 0, rest = '';
-    const helper = x.zip.file(path).internalStream('uint8array');
-    const flush = last => {
-      if (!parts.length && !last) return;
-      let txt = rest + parts.map(u => dec.decode(u, { stream: true })).join(''); parts.length = 0; size = 0;
-      if (last) txt += dec.decode();
-      rest = drain(txt);
-    };
-    helper.on('data', chunk => {
-      if (stopped) return;
-      parts.push(chunk); size += chunk.length;
-      if (size >= (1 << 22)) { try { flush(false); } catch (e) { stopped = true; helper.pause(); reject(e); } }
-      if (stopped) { helper.pause(); resolve(); }
-    });
-    helper.on('error', reject);
-    helper.on('end', () => { try { if (!stopped) flush(true); resolve(); } catch (e) { reject(e); } });
-    helper.resume();
+/* Linhas de dados de uma aba reconhecida, só com as colunas usadas. A primeira leitura fica guardada no navegador; o arquivo que
+   não mudou (nome, tamanho e data) entra pela guarda. A chave leva a versão do painel: versão nova relê tudo uma vez. */
+const GUARDA = LeitorPlanilha.guarda('sac_leituras');
+async function lerDados(l, onRow) {
+  const k = GUARDA.chave(VERSAO_SAC, l.f, 'dados|' + l.aba.path), g = await GUARDA.le(k);
+  if (g) return LeitorPlanilha.repete(g, onRow, l.d.hdr);
+  const usa = Object.values(l.d.map), cols = LeitorPlanilha.colunas(usa);
+  await lerAba(l.x || (l.x = await abrirXlsx(l.f)), l.aba.path, (r, n, ctl) => {
+    if (n <= l.d.hdr) { if (n === l.d.hdr && ctl) ctl.so(usa); return true; }
+    cols.poe(r); return onRow(r, n);
   });
-  return count;
+  GUARDA.grava(k, cols.pronto());
 }
 
 /* =====================================================================
@@ -637,11 +584,14 @@ async function processar(files) {
     setStatus('Validando ' + (i + 1) + ' de ' + files.length + ': ' + esc(f.name)); setProg(Math.round(i / files.length * 40));
     if (/\.(xls|xlsb)$/i.test(f.name)) { ESTADO.val.push({ arquivo: f.name, aba: '-', tipo: null, linhas: 0, status: 'erro', obs: 'Formato não suportado. Salve como .xlsx ou .csv' }); continue; }
     try {
-      const x = await abrirXlsx(f);
+      const k = GUARDA.chave(VERSAO_SAC, f, 'abas'), antes = await GUARDA.le(k);
+      if (antes) { for (const a of antes) lista.push({ f, x: null, ...a }); continue; }   // mesmo arquivo da leitura anterior
+      const x = await abrirXlsx(f), achadas = [];
       for (const aba of x.abas) {
         const d = await inspecionarAba(x, aba);
-        lista.push({ f, x, aba, d });
+        achadas.push({ aba, d }); lista.push({ f, x, aba, d });
       }
+      await GUARDA.grava(k, achadas);
     } catch (e) { ESTADO.val.push({ arquivo: f.name, aba: '-', tipo: null, linhas: 0, status: 'erro', obs: 'Não foi possível abrir: ' + e.message }); }
   }
   const ordem = { impl: 0, fat: 1, ult: 1.5, arr: 2, arrf: 2 };
@@ -656,7 +606,9 @@ async function processar(files) {
       const st = await LEITORES[l.d.tipo](l);
       ESTADO.val.push({ arquivo: l.f.name, aba: l.aba.nome, tipo: l.d.tipo, linhas: st.lidas, status: st.obs.length ? 'aviso' : 'ok', obs: st.obs.join('; ') || 'Colunas conferidas' });
     } catch (e) { ESTADO.val.push({ arquivo: l.f.name, aba: l.aba.nome, tipo: l.d.tipo, linhas: 0, status: 'erro', obs: 'Falha na leitura: ' + e.message }); }
+    if (!reconhecidos.slice(feitos).some(o => o.f === l.f)) for (const o of reconhecidos) if (o.f === l.f) o.x = null;   // libera a memória
   }
+  GUARDA.limpa();
   for (const k of ['impl', 'fat', 'arr']) if (!ESTADO.val.some(v => (v.tipo === k || (k === 'arr' && v.tipo === 'arrf')) && v.status !== 'erro')) ESTADO.avisos.push('Falta a planilha de ' + TIPOS[k].nome.toLowerCase() + ' na pasta.');
   PastaDoPainel.mostraData('sac', $('h1'), files.filter(f => ESTADO.val.some(v => v.arquivo === f.name && v.tipo && v.status !== 'erro')));
   supDaCidade.mapa = null; AJMAT = null; cruzar(); renderValidacao(); renderDiag(); renderDesc(); renderAnalise(); renderFat(); setProg(null);
@@ -696,7 +648,7 @@ function somar(tipo, c) {
 const LEITORES = {
   async impl(l) {
     const m = l.d.map, st = { lidas: 0, obs: [] }, c = novoC(); let dup = 0, semData = 0;
-    await lerAba(l.x, l.aba.path, (r, n) => {
+    await lerDados(l, (r, n) => {
       if (n <= l.d.hdr) return true;
       const mat = lerMat(r[m.mat], c); if (!mat) return true;
       const os = r[m.os] != null ? String(r[m.os]) : null;
@@ -720,7 +672,7 @@ const LEITORES = {
     const direta = new Set(CONFIG.classeDireta), sac = new Set(CONFIG.situacoesSac);
     if (m.liq != null) ESTADO.temLiq = true;
     const num = (r, k) => m[k] != null ? toNum(r[m[k]]) : 0;
-    await lerAba(l.x, l.aba.path, (r, n) => {
+    await lerDados(l, (r, n) => {
       if (n <= l.d.hdr) return true;
       const D = ESTADO.desc;
       if (m.total != null && (r[m.total] === true || norm(r[m.total]) === 'true')) { D.total++; return true; }   // linha de total geral
@@ -762,7 +714,7 @@ const LEITORES = {
   },
   async ult(l) {   // planilha com o último contrato (SEQ_RESPONSAVEL) de cada matrícula
     const m = l.d.map, st = { lidas: 0, obs: [] }, c = novoC();
-    await lerAba(l.x, l.aba.path, (r, n) => {
+    await lerDados(l, (r, n) => {
       if (n <= l.d.hdr) return true;
       const mat = lerMat(r[m.mat], c); if (!mat) return true;
       if (m.flag != null) { const f = norm(r[m.flag]); if (f && !['sim', 's', '1', 'true', 'x'].includes(f)) return true; }   // se houver a coluna ULTIMO_CONTRATO, vale só a linha marcada
@@ -778,7 +730,7 @@ const LEITORES = {
     const ymCred = v => { const t = String(v ?? '').trim(); let k;
       if ((k = /^(\d{1,2})\/(\d{1,2})\/(\d{2})(?!\d)/.exec(t))) return '20' + k[3] + '-' + pad2(k[2]);   // 02/10/26
       return toYm(v); };
-    await lerAba(l.x, l.aba.path, (r, n) => {
+    await lerDados(l, (r, n) => {
       if (n <= l.d.hdr) return true;
       const mat = lerMat(r[m.mat], c); if (!mat) return true;
       st.lidas++; c.linhas++;
@@ -804,7 +756,7 @@ const LEITORES = {
   },
   async arr(l) {
     const m = l.d.map, st = { lidas: 0, obs: [] }, c = novoC(); let comPag = 0;
-    await lerAba(l.x, l.aba.path, (r, n) => {
+    await lerDados(l, (r, n) => {
       if (n <= l.d.hdr) return true;
       const mat = lerMat(r[m.mat], c); if (!mat) return true;
       st.lidas++; c.linhas++;
@@ -1584,23 +1536,22 @@ const idb = {
   async set(k, v) { try { const db = await this.open(); await new Promise(res => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = res; }); } catch (e) {} }
 };
 async function coletar(handle, depth = 0) {
-  const out = [];
+  const out = [];                                                // os arquivos são consultados juntos; a ordem é a da pasta
   for await (const [name, h] of handle.entries()) {
-    if (h.kind === 'file' && /\.(xlsx|xlsm|csv|xls|xlsb)$/i.test(name) && !name.startsWith('~$')) out.push(await h.getFile());
-    else if (h.kind === 'directory' && depth < 5) out.push(...await coletar(h, depth + 1));
+    if (h.kind === 'file' && /\.(xlsx|xlsm|csv|xls|xlsb)$/i.test(name) && !name.startsWith('~$')) out.push(h.getFile());
+    else if (h.kind === 'directory' && depth < 5) out.push(coletar(h, depth + 1));
   }
-  return out;
+  return (await Promise.all(out)).flat();
 }
 /* pasta da arrecadação: só CSV/TXT, sem as subpastas Duplicidades e One Page, sem cópias (mesmo nome, tamanho e data) */
-async function coletarArr(handle, depth = 0, vistos = new Set()) {
+async function coletarArr(handle, depth = 0) {
   const out = [];
   for await (const [name, h] of handle.entries()) {
-    if (h.kind === 'file' && /\.(csv|txt)$/i.test(name) && !name.startsWith('~$')) {
-      const f = await h.getFile(), k = f.name + '|' + f.size + '|' + f.lastModified;
-      if (!vistos.has(k)) { vistos.add(k); out.push(f); }
-    } else if (h.kind === 'directory' && depth < 6 && !/duplicidad|one ?page/i.test(norm(name))) out.push(...await coletarArr(h, depth + 1, vistos));
+    if (h.kind === 'file' && /\.(csv|txt)$/i.test(name) && !name.startsWith('~$')) out.push(h.getFile());
+    else if (h.kind === 'directory' && depth < 6 && !/duplicidad|one ?page/i.test(norm(name))) out.push(coletarArr(h, depth + 1));
   }
-  return out;
+  const vistos = new Set(), chave = f => f.name + '|' + f.size + '|' + f.lastModified;
+  return (await Promise.all(out)).flat().filter(f => !vistos.has(chave(f)) && vistos.add(chave(f)));
 }
 let arrHandle = null;
 async function lerTudo() {
